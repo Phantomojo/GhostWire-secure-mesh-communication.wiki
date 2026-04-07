@@ -1,42 +1,140 @@
 # Protocol Adapters
 
-Protocol adapters allow GhostWire to bridge and interoperate with other mesh and secure messaging protocols.
+GhostWire can bridge to other mesh communication protocols through protocol adapters. This enables interoperability with existing mesh networks.
 
 ---
 
-## What is a Protocol Adapter?
-- A software module that translates messages and events between GhostWire and another protocol (e.g., Briar, Meshtastic, Matrix).
-- Enables cross-network messaging, group chat, and file sharing.
+## Overview
+
+Protocol adapters translate between GhostWire's native protocol and external protocols, enabling:
+
+- **Cross-protocol messaging** — GhostWire users can message users on other networks
+- **Resource sharing** — Leverage existing infrastructure (Meshtastic LoRa, Matrix servers)
+- **Gradual migration** — Communities can adopt GhostWire incrementally
 
 ---
 
-## Supported & Planned Adapters
+## Supported Adapters
 
-| Adapter     | Status    | Notes / Features                                 |
-|-------------|-----------|--------------------------------------------------|
-| Briar       | Planned   | Contact-based messaging, offline queuing, groups  |
-| Meshtastic  | Planned   | LoRa radio, store-and-forward, mesh relay         |
-| Matrix      | Planned   | Federation, bridges to IRC/XMPP, group chat       |
-| Bitchat     | Planned   | Simple mesh chat, proof-of-concept                |
+### Matrix Bridge
 
----
+**Status:** 📋 Planned
 
-## How Adapters Work
-- Each adapter implements a common interface.
-- Adapters can be enabled/disabled at runtime.
-- Messages are translated, deduplicated, and relayed as needed.
-- Adapters can bridge group chats, files, and metadata.
+Bridge to [Matrix](https://matrix.org/) federated messaging.
 
----
+**Planned Features:**
+- GhostWire → Matrix room messaging
+- Matrix user → GhostWire peer messaging
+- Encrypted room support (Megolm)
+- Presence and typing indicators
 
-## Architecture Notes
-- Adapters run as part of the backend, in their own modules.
-- Adapter logic is isolated for security and maintainability.
-- Future adapters (e.g., Signal, Tox) can be added easily.
+**Implementation:**
+- Uses `ruma` crate for Matrix protocol
+- Connects to Matrix homeserver as a bot
+- Maps GhostWire peer IDs to Matrix user IDs
 
 ---
 
-## Future Plans
-- Full-featured Matrix bridge for federation.
-- Briar/Meshtastic integration for offline and long-range comms.
-- Adapter SDK for third-party protocol support.
+### Meshtastic Bridge
+
+**Status:** 📋 Planned
+
+Bridge to [Meshtastic](https://meshtastic.org/) LoRa mesh networks.
+
+**Planned Features:**
+- GhostWire → Meshtastic text messages
+- Position sharing with Meshtastic nodes
+- Telemetry data ingestion
+- Channel-based routing
+
+**Implementation:**
+- Reference implementation in `src/core/reticulum.rs`
+- MQTT or HTTP connection to Meshtastic gateway
+- Maps Meshtastic node IDs to GhostWire peer IDs
+
+---
+
+### Briar Adapter
+
+**Status:** 📋 Planned
+
+Adapter inspired by [Briar](https://briarproject.org/)'s contact-based messaging.
+
+**Planned Features:**
+- Briar-compatible contact handshake
+- Offline message queuing
+- Group messaging compatibility
+- Tor transport support
+
+**Implementation:**
+- Compatible wire protocol subset
+- Tor integration for anonymity
+- Contact-based trust model
+
+---
+
+## Adapter Architecture
+
+```
+┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+│   GhostWire  │     │   Adapter    │     │  External    │
+│    Core      │◄───►│   Layer      │◄───►│  Protocol    │
+└──────────────┘     └──────────────┘     └──────────────┘
+                           │
+                    ┌──────┴──────┐
+                    │  Protocol   │
+                    │  Translator │
+                    └─────────────┘
+```
+
+### Message Flow
+
+1. **GhostWire Core** sends message to adapter
+2. **Adapter** translates to external protocol format
+3. **External Protocol** delivers to recipient
+4. **Reply** follows reverse path back to GhostWire
+
+---
+
+## Configuration
+
+Adapters are configured in `config.toml`:
+
+```toml
+[features]
+matrix_bridge = false
+meshtastic_bridge = false
+
+[matrix]
+homeserver_url = "https://matrix.org"
+bot_username = "ghostwire_bridge"
+bot_password = "..."
+
+[meshtastic]
+gateway_url = "http://192.168.1.100:8080"
+channel = "LongFast"
+```
+
+---
+
+## Writing a Custom Adapter
+
+GhostWire's adapter system is pluggable. To write a new adapter:
+
+1. Implement the `Transport` trait
+2. Register with the `TransportRegistry`
+3. Configure in `config.toml`
+
+```rust
+pub trait Transport {
+    fn name(&self) -> &str;
+    fn connect(&mut self, addr: &str) -> Result<()>;
+    fn send(&mut self, message: &Message) -> Result<()>;
+    fn receive(&mut self) -> Result<Option<Message>>;
+    fn disconnect(&mut self) -> Result<()>;
+}
+```
+
+---
+
+*Last updated: April 2026*

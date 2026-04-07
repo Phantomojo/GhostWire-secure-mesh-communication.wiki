@@ -1,38 +1,73 @@
-# GhostWire Wiki
+# Welcome to the GhostWire Wiki
 
-Welcome to the GhostWire Wiki!  
-This is your hub for all project knowledge, guides, architecture, and community resources.
+GhostWire is a **peer-to-peer encrypted mesh network** built in Rust. Two nodes discover each other, exchange keys, and send encrypted messages — no central server, no API keys, no accounts.
+
+> **Decentralized encrypted mesh networking. Run it on any machine — no servers, no cloud, no middlemen.**
 
 ---
 
-## 🚀 What is GhostWire?
+## 🚀 Quick Start
 
-**GhostWire** is a modular, privacy-focused mesh networking and messaging platform.  
-It supports multiple transports (Bluetooth, WiFi, LoRa, WebRTC, TCP/IP), protocol adapters (Briar, Meshtastic, Matrix), and advanced security features.
+```bash
+git clone https://github.com/Phantomojo/GhostWire-secure-mesh-communication.git
+cd GhostWire-secure-mesh-communication/ghostwire
+cargo run --release
+```
+
+The node starts on `http://127.0.0.1:8080`. Mesh networking activates with `--mesh-port`.
 
 ---
 
 ## 📚 Wiki Sections
 
-- [Getting Started](getting-started.md)
-- [Architecture Overview](architecture.md)
-- [Transports](transports.md)
-- [Security & Privacy](security.md)
-- [Protocol Adapters](adapters.md)
-- [Roadmap](../roadmap.md)
-- [Threat Model](../threat_model.md)
-- [Use Cases](../use_cases.md)
-- [FAQ](faq.md)
-- [Contributing](contributing.md)
+| Page | Description |
+|------|-------------|
+| **[Getting-Started](Getting-Started)** | Installation, first run, and basic usage |
+| **[Architecture](Architecture)** | System design, core components, and AI routing |
+| **[Transport](Transport)** | Networking transports (TCP, stealth, libp2p) |
+| **[Adapters](Adapters)** | Protocol bridges (Matrix, Meshtastic, Briar) |
+| **[Security](Security)** | Encryption, identity, threat detection |
+| **[FAQ](FAQ)** | Frequently asked questions |
+| **[Contributing](Contributing)** | How to contribute to GhostWire |
 
 ---
 
-## 🌐 Community
+## ✅ What Works
 
-- [GitHub Repo](https://github.com/phantomojo/GhostWire-secure-mesh-communication)
-- [Discord (coming soon)](#)
-- [Docs Home](../index.html)
+| Feature | Status |
+|---------|--------|
+| P2P mesh networking (libp2p GossipSub + Kademlia) | ✅ Working |
+| End-to-end encryption (XChaCha20-Poly1305) | ✅ Working |
+| Key exchange (Ed25519 + X25519) | ✅ Working |
+| Forward secrecy (symmetric ratchet) | ✅ Working |
+| Message delivery ACKs/NACKs | ✅ Working |
+| Peer discovery (mDNS + DHT + peer exchange) | ✅ Working |
+| Anomaly detection (Isolation Forest) | ✅ Working |
+| AI routing (LightGBM + PRoPHET fallback) | ✅ Working |
+| Terminal UI (Ratatui) | ✅ Working |
+| Web API (Axum) | ✅ Working |
+| Shamir secret recovery | ✅ Working |
 
 ---
 
-*Edit this wiki to help the community grow!*
+## 🏗️ Four-Layer AI Routing
+
+```
+Layer 1  Fast Path        LightGBM/ONNX      <1ms       every routing decision
+Layer 2  Analytical       Gemma 4 (Ollama)   ~15s       every 30 seconds
+Layer 3  Graph Opt.       GNN (PyTorch)      offline    every 5 minutes
+Layer 4  Fallback         PRoPHET formula    <1ms       always available
+```
+
+---
+
+## 🔗 Links
+
+- **GitHub Repo:** [Phantomojo/GhostWire-secure-mesh-communication](https://github.com/Phantomojo/GhostWire-secure-mesh-communication)
+- **Website:** [phantomojo.github.io/GhostWire-secure-mesh-communication](https://phantomojo.github.io/GhostWire-secure-mesh-communication/)
+- **Discussions:** [GitHub Discussions](https://github.com/Phantomojo/GhostWire-secure-mesh-communication/discussions)
+- **Issues:** [GitHub Issues](https://github.com/Phantomojo/GhostWire-secure-mesh-communication/issues)
+
+---
+
+*Last updated: April 2026*
