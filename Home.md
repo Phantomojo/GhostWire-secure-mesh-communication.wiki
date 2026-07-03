@@ -6,7 +6,7 @@ GhostWire is a **peer-to-peer encrypted mesh network** built in Rust. Two nodes 
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ```bash
 git clone https://github.com/Phantomojo/GhostWire-secure-mesh-communication.git
@@ -18,7 +18,7 @@ The node starts on `http://127.0.0.1:8080`. Mesh networking activates with `--me
 
 ---
 
-## 📚 Wiki Sections
+## Wiki Sections
 
 | Page | Description |
 |------|-------------|
@@ -32,7 +32,7 @@ The node starts on `http://127.0.0.1:8080`. Mesh networking activates with `--me
 
 ---
 
-## ✅ What Works
+## What Works
 
 | Feature | Status |
 |---------|--------|
@@ -41,16 +41,20 @@ The node starts on `http://127.0.0.1:8080`. Mesh networking activates with `--me
 | Key exchange (Ed25519 + X25519) | ✅ Working |
 | Forward secrecy (symmetric ratchet) | ✅ Working |
 | Message delivery ACKs/NACKs | ✅ Working |
+| HLC timestamps + message ordering | ✅ Working |
+| Peer health monitoring (ping/pong + RTT) | ✅ Working |
 | Peer discovery (mDNS + DHT + peer exchange) | ✅ Working |
 | Anomaly detection (Isolation Forest) | ✅ Working |
 | AI routing (LightGBM + PRoPHET fallback) | ✅ Working |
 | Terminal UI (Ratatui) | ✅ Working |
-| Web API (Axum) | ✅ Working |
+| Web API (Axum + JWT auth) | ✅ Working |
+| Stealth TCP transport | ✅ Working |
 | Shamir secret recovery | ✅ Working |
+| Post-quantum key encapsulation (ML-KEM) | ✅ Working |
 
 ---
 
-## 🏗️ Four-Layer AI Routing
+## Four-Layer AI Routing
 
 ```
 Layer 1  Fast Path        LightGBM/ONNX      <1ms       every routing decision
@@ -61,13 +65,11 @@ Layer 4  Fallback         PRoPHET formula    <1ms       always available
 
 ---
 
-## 🔗 Links
+## Security Highlights
 
-- **GitHub Repo:** [Phantomojo/GhostWire-secure-mesh-communication](https://github.com/Phantomojo/GhostWire-secure-mesh-communication)
-- **Website:** [phantomojo.github.io/GhostWire-secure-mesh-communication](https://phantomojo.github.io/GhostWire-secure-mesh-communication/)
-- **Discussions:** [GitHub Discussions](https://github.com/Phantomojo/GhostWire-secure-mesh-communication/discussions)
-- **Issues:** [GitHub Issues](https://github.com/Phantomojo/GhostWire-secure-mesh-communication/issues)
+- **X25519 small-order point defense** — Rejects weak shared secrets (CVE-2025-62514 pattern)
+- **Dependency version floors** — Prevents CVE regression on `cargo update`
+- **Post-quantum ML-KEM** — Future-proof key encapsulation
+- **Isolation Forest** — Real-time anomaly detection on network traffic
 
----
-
-*Last updated: April 2026*
+*Last updated: July 2026*

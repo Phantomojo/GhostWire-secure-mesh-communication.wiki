@@ -38,175 +38,78 @@ Each GhostWire node generates two keypairs on first run:
 | **Signing** | Ed25519 | Message authentication, peer identity |
 | **Encryption** | X25519 | Key exchange, session encryption |
 
-### Key Exchange
-
-1. **Discovery** — Nodes discover each other via mDNS, DHT, or manual bootstrap
-2. **Handshake** — X25519 ECDH establishes a shared secret
-3. **Verification** — Ed25519 signatures verify peer identity
-4. **Session** — Derived session key used for XChaCha20-Poly1305 encryption
-
 ### Forward Secrecy
 
-GhostWire implements a **symmetric ratchet** for forward secrecy:
+Session keys are derived via a **symmetric ratchet** — compromise of a long-term key does not expose past messages.
 
-- Each message advances the chain key
-- Previous message keys cannot be derived from current state
-- Chain key aliasing prevents replay attacks
+### Post-Quantum Key Encapsulation
 
-### Key Rotation
-
-- Automatic rotation configurable via `key_rotation_interval_days` in config
-- Manual rotation via CLI command
-- Old keys are securely wiped from memory
+GhostWire includes **ML-KEM** (Module-Lattice Key Encapsulation) for post-quantum hybrid key exchange. This provides defense against quantum computing attacks on key exchange.
 
 ---
 
-## Recovery
+## X25519 Small-Order Point Defense
 
-### Shamir Secret Sharing
-
-Node identity keys can be recovered using **Shamir Secret Sharing**:
-
-1. **Split** — The full identity keypair is split into N shares
-2. **Distribute** — Shares are encrypted and stored with guardians (or DHT)
-3. **Recover** — Any threshold (T of N) shares can reconstruct the keypair
+**CVE-2025-62514 pattern**: X25519 Diffie-Hellman can produce all-zero shared secrets when one party uses a small-order point. GhostWire detects and rejects these:
 
 ```rust
-// Example: 5 shares, threshold 3
-SetupRecoveryRequest {
-    recovery_password: "your-strong-password".to_string(),
-    total_shares: 5,
-    threshold: 3,
-    guardians: vec![guardian1, guardian2, guardian3, guardian4, guardian5],
+// After diffie_hellman() in encryption.rs
+if shared_secret.iter().all(|&b| b == 0) {
+    return Err(anyhow::anyhow!("X25519: weak point detected"));
 }
 ```
 
-### Security Properties
+This prevents an attacker from forcing a known (zero) session key.
 
-- Secret is derived from the **private** key (not public)
-- Each share is encrypted with the user's recovery password (XChaCha20-Poly1305)
-- Shares cannot be used to derive the private key without the threshold
-- One-way: reconstruction requires T shares, fewer reveals nothing
+---
+
+## Dependency Security
+
+### Version Floors
+
+Minimum safe versions are pinned in `Cargo.toml` to prevent CVE regression:
+
+| Dependency | Floor | CVE |
+|-----------|-------|-----|
+| `curve25519-dalek` | `>=4.1.3` | CVE-2024-58262 |
+| `aes-gcm` | `>=0.10.3` | CVE-2023-42811 |
+| `reqwest` | `>=0.11.23` | CVE-2025-0805 |
+
+### Automated Auditing
+
+- **CI**: `cargo audit` runs on every push and PR
+- **Weekly**: `cargo-deny` checks licenses and dependency policy
+- **Dependabot**: Weekly PRs for dependency updates
 
 ---
 
 ## Threat Detection
 
-### Isolation Forest Anomaly Detection
+### Isolation Forest
 
-GhostWire includes a trained **Isolation Forest** model for unsupervised anomaly detection:
+Real-time anomaly detection on network traffic patterns. Detects:
+- Unusual message volumes
+- Abnormal peer behavior
+- Potential reconnaissance attempts
 
-| Property | Value |
-|----------|-------|
-| **Model** | Isolation Forest (200 trees) |
-| **Domain** | Mesh networking behavior |
-| **ROC-AUC** | 0.918 |
-| **Latency** | ~13ms per inference |
-| **Model File** | `models/mesh_anomaly_detector.json` (4.4 MB) |
+### Security Manager
 
-### What It Detects
-
-- Unusual connection patterns (rapid connect/disconnect)
-- Abnormal message volumes
-- Suspicious peer behavior
-- Network topology anomalies
-
-### Response
-
-When an anomaly is detected:
-
-1. **Score** — Anomaly score calculated (0.0–1.0)
-2. **Log** — Event logged via `tracing` with audit trail
-3. **Alert** — Optional notification to user
-4. **Action** — Configurable: log only, rate limit, or block
+Rate limiting, audit logging, and threat response — see `src/core/security_v2.rs`.
 
 ---
 
-## Rate Limiting
+## Security Best Practices
 
-### Connection Rate Limiting
-
-- Per-IP connection limits with exponential backoff
-- Configurable via `max_connections_per_ip` in config
-- Protects against DDoS and brute force attacks
-
-### Message Rate Limiting
-
-- Per-peer message rate limits
-- Prevents spam and resource exhaustion
-- Integrated with the Security Manager
+1. **Always use `--mesh-port`** with a non-default port in production
+2. **Enable JWT auth** for the web API (`auth_enabled = true` in config)
+3. **Keep dependencies updated** — run `cargo update` regularly
+4. **Monitor peer health** — sudden RTT spikes may indicate attack
+5. **Use firewall rules** to restrict mesh port access
 
 ---
 
-## Audit Logging
+## Reporting Vulnerabilities
 
-All security events are logged using the `tracing` crate:
+See [SECURITY.md](https://github.com/Phantomojo/GhostWire-secure-mesh-communication/blob/main/SECURITY.md) for responsible disclosure policy.
 
-```rust
-tracing::info!(event = "peer_connected", peer_id = %id);
-tracing::warn!(event = "anomaly_detected", score = %score);
-tracing::error!(event = "authentication_failed", peer_id = %id);
-```
-
-### Log Levels
-
-| Level | Events |
-|-------|--------|
-| `INFO` | Normal operations (connections, messages) |
-| `WARN` | Suspicious activity (rate limits, anomalies) |
-| `ERROR` | Security failures (auth failures, crypto errors) |
-
----
-
-## Threat Model
-
-### Adversaries
-
-| Adversary | Capability | Mitigation |
-|-----------|-----------|------------|
-| **Eavesdropper** | Passive network monitoring | XChaCha20-Poly1305 encryption |
-| **Active Attacker** | Message injection/modification | Poly1305 authentication tags |
-| **Sybil Attacker** | Multiple fake identities | Trust-on-first-use reputation |
-| **Censor** | Traffic blocking | Stealth TCP obfuscation |
-| **Malicious Insider** | Compromised peer | Anomaly detection, rate limiting |
-
-### Goals
-
-1. **Confidentiality** — Messages readable only by intended recipient
-2. **Integrity** — Messages cannot be modified in transit
-3. **Availability** — Network remains operational under attack
-4. **Anonymity** — Peer identities protected from observers
-
----
-
-## Best Practices
-
-### For Users
-
-1. **Use strong recovery passwords** — Your Shamir recovery password protects your identity
-2. **Keep software updated** — Always use the latest release
-3. **Rotate keys regularly** — Configure automatic rotation or rotate manually
-4. **Monitor peer list** — Unexpected peers may indicate compromise
-5. **Report vulnerabilities** — Email mirungu015@proton.me (encrypted email preferred)
-
-### For Developers
-
-1. **Never use `unwrap()` in production paths** — Use `anyhow::Result` or domain-specific errors
-2. **Never log secrets** — Use `tracing` macros, never `println!` for sensitive data
-3. **No `unsafe` without justification** — Every `unsafe` block needs a comment
-4. **Feature flags for optional components** — Never hard-require Ollama at startup
-5. **Run `cargo clippy` before shipping** — `cargo clippy -- -D warnings`
-
----
-
-## Security Contacts
-
-| Channel | Contact |
-|---------|---------|
-| **Email** | mirungu015@proton.me (encrypted preferred) |
-| **GitHub** | [Security Advisories](https://github.com/Phantomojo/GhostWire-secure-mesh-communication/security/advisories) |
-| **Dependabot** | [Security Alerts](https://github.com/Phantomojo/GhostWire-secure-mesh-communication/security/dependabot) |
-
----
-
-*Last updated: April 2026*
+*Last updated: July 2026*

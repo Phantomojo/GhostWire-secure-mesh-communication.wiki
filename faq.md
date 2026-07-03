@@ -12,7 +12,7 @@ GhostWire is a **peer-to-peer encrypted mesh network** built in Rust. It enables
 
 ### Is this production-ready?
 
-GhostWire is in **active development**. Core networking, encryption, and the TUI are working and tested with cross-machine communication. AI routing and some protocol adapters are still being developed.
+GhostWire is in **active development**. Core networking, encryption, health monitoring, and the TUI are working and tested with cross-machine communication. AI routing and some protocol adapters are still being developed.
 
 ### Who is this for?
 
@@ -33,197 +33,110 @@ GhostWire is in **active development**. Core networking, encryption, and the TUI
 ### What dependencies does it need?
 
 **Runtime:**
-- Rust 1.70+ (for building from source)
+- Rust 1.80+ (for building from source)
 - No external services required at runtime
 
 **Optional (for AI features):**
 - Ollama running at `localhost:11434` with `gemma4:e2b`
-- Python 3.14 with PyTorch, LightGBM (for training models)
 
-### Does it work offline?
+### How does encryption work?
 
-**Yes.** GhostWire is designed to work entirely without internet. Nodes communicate directly over local network (WiFi, Ethernet) or via mesh protocols (LoRa, Bluetooth — planned).
+All messages are encrypted with **XChaCha20-Poly1305** — an AEAD cipher with a 192-bit nonce. Key exchange uses **X25519** (Curve25519 Diffie-Hellman). Forward secrecy is achieved via a symmetric ratchet.
 
-### What encryption does it use?
+See [Security](Security) for details.
 
-- **XChaCha20-Poly1305** for message encryption (AEAD)
-- **X25519** for key exchange (ECDH)
-- **Ed25519** for identity signing
-- **Symmetric ratchet** for forward secrecy
+### What is the mesh protocol?
 
-### How does peer discovery work?
+GhostWire uses **libp2p** with two protocols:
+- **GossipSub** — Message propagation (pub/sub)
+- **Kademlia DHT** — Peer discovery and routing
 
-Three mechanisms:
-1. **mDNS** — Automatic local network discovery
-2. **Kademlia DHT** — Distributed hash table lookup
-3. **Peer Exchange** — Connected peers share their peer lists
-4. **Manual Bootstrap** — Specify a peer address to connect to
+Discovery uses **mDNS** (local network) and **DHT** (WAN).
+
+### How does peer health monitoring work?
+
+Nodes exchange **ping/pong** messages every 2 seconds. RTT is tracked with a rolling window of 60 samples. Peers are marked "unseen" after 30 seconds of no response.
+
+### What is the AI routing system?
+
+A four-layer system:
+1. **LightGBM** — Fast ML classifier (<1ms)
+2. **Gemma 4** — Analytical reasoning via Ollama
+3. **GNN** — Graph neural network (offline)
+4. **PRoPHET** — Probabilistic routing (fallback)
+
+Layer 4 (PRoPHET) is always available as a fallback.
 
 ---
 
 ## Usage
 
-### How do I start GhostWire?
+### How do I connect two nodes?
 
 ```bash
-cd ghostwire
-cargo run --release
+# Node A
+cargo run --release -- --mesh-port 4001
+
+# Node B (bootstrap to Node A)
+cargo run --release -- --mesh-port 4002 --bootstrap /ip4/NODE_A_IP/tcp/4001/p2p/NODE_A_PEER_ID
 ```
 
-The node starts on `http://127.0.0.1:8080`.
-
-### How do I use the TUI?
+### How do I check peer health?
 
 ```bash
-cargo run --release -- tui
+curl http://127.0.0.1:8080/api/v2/health
 ```
 
-Press `Tab` to switch tabs, `i` to compose messages, `q` to quit.
-
-### How do I connect to another node?
-
-```bash
-cargo run --release -- --mesh-port 4001 --bootstrap /ip4/NODE_IP/tcp/4001/p2p/NODE_PEER_ID
-```
+Returns RTT, uptime, and alive status for each connected peer.
 
 ### How do I send a message?
 
-Via the TUI (press `i` to compose) or via the API:
-
 ```bash
+# Via CLI
+cargo run --release -- cli send --recipient <peer-id> --message "Hello!"
+
+# Via API
 curl -X POST http://127.0.0.1:8080/api/v2/messages \
   -H "Content-Type: application/json" \
-  -d '{"to": "peer_id", "message": "Hello mesh!"}'
+  -d '{"recipient": "<peer-id>", "content": "Hello!"}'
 ```
+
+### What ports does GhostWire use?
+
+| Port | Purpose |
+|------|---------|
+| 8080 | Web API (default) |
+| 9097 | Daemon |
+| 4001+ | Mesh networking (`--mesh-port`) |
 
 ---
 
-## AI & ML
+## Troubleshooting
 
-### What AI features does GhostWire have?
+### Build fails with "Rust version too old"
 
-A **four-layer AI routing system**:
-
-| Layer | Model | Purpose |
-|-------|-------|---------|
-| L1 | LightGBM ONNX | Fast routing decisions (<1ms) |
-| L1b | Isolation Forest | Anomaly detection (~13ms) |
-| L2 | Gemma 4 (Ollama) | Mesh analysis (~15s) |
-| L3 | GNN (PyTorch) | Graph optimization (training) |
-| L4 | PRoPHET | Fallback routing (<1ms) |
-
-### Do I need Ollama to run GhostWire?
-
-**No.** Ollama is optional for the L2 Gemma 4 analysis layer. GhostWire works fully without it — L1, L1b, and L4 routing are always available.
-
-### How do I retrain the ML models?
-
+Install Rust 1.80+:
 ```bash
-# Retrain L1 LightGBM
-python3 scripts/train_l1_guifisants.py
-
-# Retrain L1b Isolation Forest
-python3 scripts/train_mesh_anomaly_detector.py
-
-# Retrain L3 GNN
-python3 scripts/train_l3_guifisants.py
+rustup update stable
 ```
 
----
+### No peers found
 
-## Development
+- Both nodes must be on the same network (or have routable IPs)
+- Check firewall rules for the mesh port
+- Verify the bootstrap peer ID is correct
 
-### How do I contribute?
+### Ollama connection refused
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Run `cargo clippy -- -D warnings`
-5. Run `cargo test`
-6. Submit a pull request
+- Install: `curl -fsSL https://ollama.com/install.sh | sh`
+- Start: `ollama serve`
+- Pull model: `ollama pull gemma4:e2b`
 
-See [Contributing](Contributing) for details.
+### Tests hang
 
-### What's the build time?
-
-- **First build:** ~2-3 minutes (full compilation)
-- **Incremental build:** ~30 seconds (changed files only)
-- **Release build:** Slower (disables incremental for optimization)
-
-### How do I run tests?
-
+Two tests (`test_network_transport_startup_*`) are known to hang due to network transport initialization. These are skipped in CI. Run specific tests with:
 ```bash
-cargo test 2>&1 | tail -30
+cargo test -- --skip test_network_transport_startup
 ```
 
-### How do I lint?
-
-```bash
-cargo clippy -- -D warnings
-```
-
----
-
-## Licensing
-
-### What license is GhostWire under?
-
-**Dual-licensed:**
-- **AGPL-3.0-or-later** — Free for personal, research, education, open source
-- **Commercial License** — For proprietary products, SaaS, closed-source
-
-### Which license do I need?
-
-| Use Case | License |
-|----------|---------|
-| Personal projects | AGPL-3.0 (free) |
-| University research | AGPL-3.0 (free) |
-| Open source projects | AGPL-3.0 (free) |
-| Proprietary products | Commercial |
-| SaaS without source disclosure | Commercial |
-
-### Commercial inquiries
-
-Email: mirungu015@proton.me
-
----
-
-## Security
-
-### Is GhostWire secure?
-
-GhostWire is built with security as a core principle:
-- XChaCha20-Poly1305 encryption (AEAD)
-- Forward secrecy via symmetric ratchet
-- Anomaly detection via Isolation Forest
-- Rate limiting and audit logging
-
-However, **no system is perfectly secure**. Always use the latest version and report vulnerabilities to mirungu015@proton.me.
-
-### How do I report a vulnerability?
-
-Email **mirungu015@proton.me** (encrypted email preferred) or use [GitHub Security Advisories](https://github.com/Phantomojo/GhostWire-secure-mesh-communication/security/advisories).
-
-### Has GhostWire been audited?
-
-Internal audits have been performed. See [docs/SECURITY_AUDIT_REPORT_2026.md](https://github.com/Phantomojo/GhostWire-secure-mesh-communication/blob/main/docs/SECURITY_AUDIT_REPORT_2026.md) for details. Independent third-party audit is planned.
-
----
-
-## Misc
-
-### Why "GhostWire"?
-
-The name reflects the project's goal: communication that works like a ghost — invisible, resilient, and able to pass through barriers that block normal communication.
-
-### Where is the team based?
-
-**Nairobi, Kenya** — Open University of Kenya
-
-### What's the "First Ping"?
-
-On **April 5, 2026 at 22:50:37 UTC**, GhostWire achieved its first cross-machine mesh communication. A message traveled from one computer to another through the mesh network — no central server, no internet, just pure P2P. This is GhostWire's equivalent of ARPANET's "LO" (October 29, 1969).
-
----
-
-*Last updated: April 2026*
+*Last updated: July 2026*

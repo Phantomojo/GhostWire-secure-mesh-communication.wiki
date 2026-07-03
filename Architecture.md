@@ -30,7 +30,7 @@ GhostWire is a decentralized P2P anonymous mesh network built in Rust. This page
 
 ### `Core` Struct (`src/core/mod.rs`)
 
-The central nervous system of GhostWire, containing:
+The central nervous system of GhostWire:
 
 | Component | Module | Purpose |
 |-----------|--------|---------|
@@ -38,12 +38,32 @@ The central nervous system of GhostWire, containing:
 | **Encryption** | `core/encryption.rs` | XChaCha20-Poly1305 engine |
 | **Security Manager** | `core/security_v2.rs` | Threat detection, rate limiting, audit logging |
 | **Transport Registry** | `core/transport.rs` | Pluggable transport (TCP, libp2p mesh, etc.) |
-| **Mesh Manager** | `core/mesh.rs` | libp2p GossipSub networking |
-| **Message Store** | `core/store.rs` | Encrypted message persistence (sled DB) |
-| **Trust Store** | `core/reputation.rs` | Trust-on-first-use reputation system |
-| **Persistence Manager** | `core/persistence_manager.rs` | State management |
-| **Recovery Shamir** | `core/recovery_shamir.rs` | Secret sharing for key recovery |
-| **DTN Store** | `core/dtn/` | Delay-tolerant networking (PRoPHET) |
+| **Peer Health** | `core/peer_health.rs` | Ping/pong, RTT tracking, liveness detection |
+| **AI Routing** | `core/ai/` | ML-based routing classifier |
+| **DTN** | `core/dtn/` | Delay-tolerant networking (PRoPHET epidemic routing) |
+| **Wire Protocol** | `core/wire_protocol.rs` | Binary frame encoding/decoding |
+| **Channels** | `core/channels/` | Persistent + ephemeral messaging channels |
+| **Reputation** | `core/reputation.rs` | Trust scoring for peers |
+
+---
+
+## Thirteen-Layer Architecture
+
+| # | Layer | Purpose |
+|---|-------|---------|
+| 1 | **Wire Protocol** | Binary frame encoding, frame kinds (Data, ACK, Ping, Pong, etc.) |
+| 2 | **Encryption** | XChaCha20-Poly1305, key exchange, forward secrecy |
+| 3 | **Identity** | Ed25519 signing, X25519 key exchange, ML-KEM post-quantum |
+| 4 | **Transport** | Stealth TCP, libp2p mesh (GossipSub + Kademlia) |
+| 5 | **Mesh Networking** | Peer discovery (mDNS + DHT), topology, routing |
+| 6 | **Message Delivery** | ACKs/NACKs, reliability, deduplication |
+| 7 | **Health Monitoring** | Ping/pong, RTT tracking, liveness detection |
+| 8 | **DTN** | Delay-tolerant networking, epidemic routing |
+| 9 | **AI Routing** | LightGBM classifier + PRoPHET fallback |
+| 10 | **Anomaly Detection** | Isolation Forest on network traffic |
+| 11 | **Security** | Rate limiting, audit logging, threat response |
+| 12 | **API** | Axum web server, JWT auth, REST endpoints |
+| 13 | **UI** | TUI (Ratatui) + Web UI |
 
 ---
 
@@ -54,146 +74,70 @@ Layer 1  Fast Path        LightGBM/ONNX      <1ms       every routing decision
 Layer 2  Analytical       Gemma 4 (Ollama)   ~15s       every 30 seconds
 Layer 3  Graph Opt.       GNN (PyTorch)      offline    every 5 minutes
 Layer 4  Fallback         PRoPHET formula    <1ms       always available
-
-Security  Isolation Forest → anomaly score → Gemma 4 threat analysis (if anomaly)
 ```
 
-### Layer Details
-
-| Layer | Model | Latency | Status | Purpose |
-|-------|-------|---------|--------|---------|
-| **L1** | LightGBM ONNX | ~91μs | ✅ Production | Fast routing decisions |
-| **L1b** | Isolation Forest | ~13ms | ✅ Production | Anomaly detection |
-| **L2** | Gemma 4 (Ollama) | ~15s | ✅ Operational | Mesh analysis |
-| **L3** | GAT (PyTorch) | ~5min | ⚠️ Training | Graph optimization |
-| **L4** | PRoPHET (Rust) | <1ms | ✅ Production | Fallback routing |
-
-### Model Files
-
-| File | Size | Status |
-|------|------|--------|
-| `models/ghostwire_routing.onnx` | 977 B | ✅ L1 production (2,387 features) |
-| `models/mesh_anomaly_detector.json` | 4.4 MB | ✅ L1b mesh-domain (200 trees) |
-| `models/guifisants_scaler.json` | 73.7 KB | ✅ StandardScaler params |
-| `models/gnn_routing/gnn_routing_best.pt` | 615 KB | ⚠️ Training (54% accuracy) |
+**Layer 4 (PRoPHET)** is implemented in `src/core/dtn/epidemic.rs`. Do NOT reimplement it.
 
 ---
 
-## Networking Stack
+## Health Monitoring
 
-### libp2p Integration
+Peer health is tracked via **ping/pong** messages:
 
-- **GossipSub** — Pub/sub message propagation across the mesh
-- **Kademlia DHT** — Distributed hash table for peer discovery and content routing
-- **mDNS** — Local network peer discovery
-- **Identify** — Peer information exchange and capability negotiation
+- **Ping interval**: 2 seconds
+- **Peer timeout**: 30 seconds
+- **RTT samples**: Rolling window of 60 samples
+- **Liveness**: `is_alive = pings_sent > 0 AND (now - last_seen) < timeout`
 
-### Transport Layers
-
-| Transport | Status | Description |
-|-----------|--------|-------------|
-| **Stealth TCP** | ✅ Working | Custom handshake with traffic obfuscation |
-| **libp2p Mesh** | ✅ Working | GossipSub + Kademlia over TCP |
-| **Bluetooth** | 📋 Planned | BLE transport for proximity networking |
-| **LoRa/Reticulum** | 📋 Planned | Long-range radio communication |
-| **WebRTC** | 📋 Planned | Browser-based P2P connectivity |
+The `PeerHealthTracker` provides:
+- `record_ping()` / `record_pong()` — update metrics
+- `get_peer_health()` — per-peer RTT, uptime, alive status
+- `check_all_liveness()` — bulk liveness check
 
 ---
 
-## Security Architecture
-
-### Encryption
-
-- **Algorithm:** XChaCha20-Poly1305 (AEAD)
-- **Key Exchange:** X25519 ECDH
-- **Signing:** Ed25519
-- **Forward Secrecy:** Symmetric ratchet with chain key aliasing
-
-### Identity
-
-- **Keypair:** Ed25519 (signing) + X25519 (encryption)
-- **Ephemeral:** Temporary identities for enhanced privacy
-- **Recovery:** Shamir Secret Sharing with encrypted shares
-
-### Threat Detection
-
-- **Isolation Forest** — Unsupervised anomaly detection (ROC-AUC 0.918)
-- **Rate Limiting** — Per-IP connection limits with exponential backoff
-- **Audit Logging** — Comprehensive security event logging via `tracing`
-
----
-
-## Source Structure
+## Message Flow
 
 ```
-src/
-├── main.rs                    — CLI entry point, arg parsing, Core init
-├── lib.rs                     — Library crate root, module exports
-├── config.rs                  — TOML configuration parsing
-├── core_wiring.rs             — Core component wiring
-├── web.rs                     — Axum web server + routes
-├── v2_routes.rs               — API v2 route definitions
-├── api_v2_endpoints.rs        — API v2 endpoint handlers
-├── api_v2_types.rs            — API v2 request/response types
-├── error_catalogue.rs         — GhostWireError enum + ErrorCode
-├── timeout_utils.rs           — Timeout utilities
-├── genesis_constants.rs       — Cryptographic constants
-├── startup.rs                 — Startup sequence
-├── cli/                       — CLI command handlers
-│   ├── mod.rs
-│   └── commands.rs
-├── tui.rs                     — Terminal user interface (Ratatui)
-├── controllers/               — HTTP request controllers
-└── core/                      — Core subsystems (59 modules)
-    ├── mod.rs                 — Core struct definition
-    ├── ai/                    — AI/ML module (8 files)
-    ├── identity/              — Key generation, panic mode, recovery
-    ├── identity_pairing/      — Device pairing protocol
-    ├── network/               — libp2p networking
-    ├── routing/               — Routing algorithms
-    ├── dtn/                   — Delay-tolerant networking (PRoPHET)
-    ├── db/                    — Database abstractions
-    ├── encryption.rs          — XChaCha20-Poly1305 engine
-    ├── stealth_tcp.rs         — Stealth TCP transport
-    ├── security_v2.rs         — Security manager
-    ├── reputation.rs          — Trust scoring (TrustStore)
-    ├── mesh.rs                — libp2p mesh manager
-    ├── store.rs               — Secure message store
-    ├── persistence_manager.rs — State persistence (sled)
-    ├── recovery_shamir.rs     — Shamir secret sharing recovery
-    └── ...                    — Additional modules
+1. User sends message via TUI/API
+2. Message encoded as Frame (wire_protocol.rs)
+3. Encrypted with XChaCha20-Poly1305 (encryption.rs)
+4. Published to gossipsub topic
+5. Receiving node decrypts + validates
+6. ACK sent back to sender
+7. Delivery confirmed
 ```
 
 ---
 
-## Data Flow
+## Key File Paths
 
 ```
-User Input (TUI/CLI/API)
-    ↓
-Core::handle_message()
-    ↓
-Encryption::encrypt()          — XChaCha20-Poly1305
-    ↓
-AI::route_decision()           — LightGBM → PRoPHET
-    ↓
-Mesh::send_to_peer()           — GossipSub publish
-    ↓
-Peer receives → decrypt → store → notify
+src/core/mod.rs              — Core struct, module declarations
+src/core/encryption.rs       — XChaCha20-Poly1305 + X25519 DH
+src/core/wire_protocol.rs    — Binary frame encoding
+src/core/peer_health.rs      — Health monitoring
+src/core/ai/mod.rs           — AI module
+src/core/dtn/epidemic.rs     — PRoPHET formula
+src/core/reputation.rs       — Trust scoring
+src/mesh.rs                  — MeshTransport + MeshDriver
 ```
 
 ---
 
-## Performance
+## Technology Stack
 
-| Metric | Value |
-|--------|-------|
-| L1 routing latency | ~91μs |
-| L1b anomaly detection | ~13ms |
-| Message delivery (local) | ~18ms |
-| Feature extraction | 2,387 dimensions |
-| Build time (incremental) | ~30s |
+| Component | Technology |
+|-----------|------------|
+| Language | Rust (edition 2021) |
+| Async runtime | Tokio |
+| Mesh networking | libp2p (GossipSub + Kademlia) |
+| Encryption | XChaCha20-Poly1305 (chacha20poly1305) |
+| Key exchange | Ed25519 + X25519 (ed25519-dalek + x25519-dalek) |
+| Post-quantum | ML-KEM (pqcrypto-mlkem) |
+| Web API | Axum |
+| TUI | Ratatui |
+| Storage | sled (embedded DB) |
+| Logging | tracing |
 
----
-
-*Last updated: April 2026*
+*Last updated: July 2026*

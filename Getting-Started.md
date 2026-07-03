@@ -2,14 +2,14 @@
 
 ## Prerequisites
 
-- **Rust 1.70+** — Install via [rustup](https://rustup.rs/)
+- **Rust 1.80+** — Install via [rustup](https://rustup.rs/)
 - **Git** — For cloning the repository
 - **Linux/macOS/Windows** — All supported
 
 ### Optional (for AI features)
 
 - **Ollama** — Running at `localhost:11434` with `gemma4:e2b` model
-- **Python 3.14** — With PyTorch, LightGBM, torch-geometric (for ML training)
+- **Python 3.11+** — With PyTorch, LightGBM, torch-geometric (for ML training)
 
 ---
 
@@ -80,7 +80,7 @@ cargo run --release -- tui
 | Tab | Description |
 |-----|-------------|
 | Dashboard | Network overview, peer count, system health |
-| Peers | List of connected peers with details |
+| Peers | List of connected peers with health metrics (RTT, uptime) |
 | Messages | Message history and compose |
 | Settings | Configuration options |
 
@@ -111,10 +111,9 @@ mesh_enabled = true
 max_peers = 50
 connection_timeout_secs = 30
 
-[features]
-matrix_bridge = false
-meshtastic_bridge = false
-web_ui = true
+[ai]
+routing_enabled = true
+ollama_url = "http://localhost:11434"
 ```
 
 Or use command-line flags:
@@ -137,10 +136,38 @@ curl http://127.0.0.1:8080/api/v2/peers
 cargo run --release -- peers
 ```
 
+### Check Peer Health
+
+Peer health (RTT, uptime) is tracked automatically via ping/pong:
+
+```bash
+curl http://127.0.0.1:8080/api/v2/health
+```
+
 ### Send a Test Message
 
 ```bash
 cargo run --release -- cli send --recipient <peer-id> --message "Hello mesh!"
+```
+
+---
+
+## Feature Flags
+
+Build with optional features:
+
+```bash
+# Minimal build (no AI, no Bluetooth)
+cargo build --no-default-features
+
+# Default features (web, cli, mesh, security, stealth, qr)
+cargo build
+
+# All features
+cargo build --all-features
+
+# Specific features
+cargo build --features "matrix,bluetooth"
 ```
 
 ---
@@ -151,7 +178,7 @@ cargo run --release -- cli send --recipient <peer-id> --message "Hello mesh!"
 
 ```bash
 # Check Rust version
-rustc --version  # Should be 1.70+
+rustc --version  # Should be 1.80+
 
 # Update Rust
 rustup update
@@ -181,4 +208,4 @@ cargo clean && cargo build
 - Check the [FAQ](FAQ) for common questions
 - Join [Discussions](https://github.com/Phantomojo/GhostWire-secure-mesh-communication/discussions) to connect with the community
 
-*Last updated: April 2026*
+*Last updated: July 2026*
